@@ -1,0 +1,51 @@
+name: Android
+on: workflow_dispatch
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ShadowMario/FNF-PsychEngine
+          ref: 0.7.3
+      - uses: krdlab/setup-haxe@v1
+        with:
+          haxe-version: 4.3.3
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 11
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r21e
+      - name: Bibliotecas
+        run: |
+          haxelib setup ~/haxelib
+          haxelib install hxcpp 4.3.2 --quiet
+          haxelib install lime 8.1.1 --quiet
+          haxelib install openfl 9.3.2 --quiet
+          haxelib install flixel 5.5.0 --quiet
+          haxelib install flixel-addons 3.2.1 --quiet
+          haxelib install flixel-ui 2.5.0 --quiet
+          haxelib install tjson 1.4.0 --quiet
+          haxelib git flxanimate https://github.com/ShadowMario/flxanimate dev --quiet
+      - name: Compilar
+        run: |
+          sed -i '/DISCORD_ALLOWED"/d;/name="hxdiscord_rpc"/d' Project.xml
+          haxelib run lime config ANDROID_SDK "$ANDROID_HOME"
+          haxelib run lime config ANDROID_NDK_ROOT "${{ steps.ndk.outputs.ndk-path }}"
+          haxelib run lime config JAVA_HOME "$JAVA_HOME"
+          haxelib run lime config ANDROID_SETUP true
+          haxelib run lime build Project.xml android -release
+      - name: Assinar
+        run: |
+          APK=$(find export -name '*.apk' | head -1)
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias k -keyalg RSA -validity 10000 -dname CN=Psych
+          $BT/zipalign -f 4 "$APK" a.apk
+          $BT/apksigner sign --ks k.jks --ks-pass pass:android --out PsychEngine.apk a.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PsychEngine-APK
+          path: PsychEngine.apk
